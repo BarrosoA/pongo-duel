@@ -9784,6 +9784,14 @@
     if (document.hidden) clearKeys();
   });
 
+  // swallow the click paired with a mouse-button bind mousedown
+  window.addEventListener("click", (e) => {
+    if (!suppressBindClick) return;
+    suppressBindClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
   // capture mouse buttons (left/middle/right) for control binding and gameplay
   window.addEventListener("mousedown", (e) => {
     if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
@@ -9793,7 +9801,6 @@
       e.preventDefault();
       e.stopPropagation();
       suppressBindClick = true;
-      setTimeout(() => { suppressBindClick = false; }, 160);
       assignControlBinding(`Mouse${e.button}`);
       return;
     }
