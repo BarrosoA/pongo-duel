@@ -8396,7 +8396,7 @@
 
       // tapered warning beam narrowing into firing line
       ctx.save();
-      ctx.translate(t.spawnX, t.spawnY);
+      ctx.translate(t.spawnX ?? t.x, t.spawnY ?? t.y);
       ctx.rotate(t.angle);
       const beamGrad = ctx.createLinearGradient(0, 0, beamLen, 0);
       beamGrad.addColorStop(0, `rgba(255, 206, 88, ${0.32 + progress * 0.42})`);
@@ -9750,7 +9750,7 @@
     const tArr = [];
     for (let i = 0; i < state.telegraphs.length; i += 1) {
       const tg = state.telegraphs[i];
-      tArr.push([r1(tg.x), r1(tg.y), r2(tg.angle), r2(tg.timer), r2(tg.duration)]);
+      tArr.push([r1(tg.x), r1(tg.y), r2(tg.angle), r2(tg.timer), r2(tg.duration), r1(tg.spawnX ?? tg.x), r1(tg.spawnY ?? tg.y)]);
     }
     const oArr = [];
     for (let i = 0; i < activeObstacles.length; i += 1) {
@@ -9866,7 +9866,11 @@
     activeObstacles = (snap.o || []).map((o) => ({ x: o[0] / 10, y: o[1] / 10, r: o[2], life: o[3] / 100, maxLife: 8, appearTimer: o[4] / 100, campTimer: o[5] / 100 }));
     state.windWalls = (snap.w || []).map((w) => ({ x1: w[0] / 10, y1: w[1] / 10, x2: w[2] / 10, y2: w[3] / 10, cx: w[4] / 10, cy: w[5] / 10, color: w[6], life: w[7] / 100, maxLife: w[8] / 100 }));
     state.powerUps = (snap.pu || []).map((p) => ({ type: p[0], x: p[1] / 10, y: p[2] / 10, life: p[3] / 100, maxLife: POWERUP_LIFETIME, phase: simT * 3 }));
-    state.telegraphs = (snap.tg || []).map((tg) => ({ x: tg[0] / 10, y: tg[1] / 10, angle: tg[2] / 100, timer: tg[3] / 100, duration: tg[4] / 100 }));
+    state.telegraphs = (snap.tg || []).map((tg) => ({
+      x: tg[0] / 10, y: tg[1] / 10, angle: tg[2] / 100, timer: tg[3] / 100, duration: tg[4] / 100,
+      spawnX: tg[5] != null ? tg[5] / 10 : tg[0] / 10,
+      spawnY: tg[6] != null ? tg[6] / 10 : tg[1] / 10,
+    }));
   }
 
   function applyInterpolatedSnapshot(dt) {
@@ -10220,9 +10224,14 @@
         });
         guestEdgeFlags.s = 0; guestEdgeFlags.da = 0; guestEdgeFlags.ul = 0;
       }
-      applyInterpolatedSnapshot(clampedDt);
-      syncMeters();
-      render(1);
+      try {
+        applyInterpolatedSnapshot(clampedDt);
+        syncMeters();
+        render(1);
+      } catch (err) {
+        console.error("guest frame error:", err);
+        setNetUI(`Sync error: ${err?.message || err}`, true);
+      }
       requestAnimationFrame(frame);
       return;
     }

@@ -1,6 +1,6 @@
 // modular webrtc networking layer for pong'o (peerjs signaling behind swappable interface)
 (function () {
-  const PROTOCOL_VERSION = 2;
+  const PROTOCOL_VERSION = 3;
   const ROOM_PREFIX = "pongo-v1-";
   const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const FAST_CHANNEL_ID = 3;
@@ -35,6 +35,8 @@
       this.mySlotId = null;
       this.simLatencyMs = 0;
       this.pingTimer = null;
+      this.rxFastCount = 0;
+      this.txFastCount = 0;
       this._seq = 1;
     }
 
@@ -81,6 +83,7 @@
             return;
           }
           this._deliverWithLatency(() => {
+            this.rxFastCount += 1;
             if (this.mode === "host") {
               this.handlers.onGuestFast?.(entry, msg);
             } else if (this.mode === "guest") {
@@ -101,6 +104,7 @@
         if (channel && channel.readyState === "open") {
           try {
             channel.send(raw);
+            this.txFastCount += 1;
             return true;
           } catch {
             return false;
@@ -109,6 +113,7 @@
         if (reliableFallbackConn && reliableFallbackConn.open) {
           try {
             reliableFallbackConn.send(raw);
+            this.txFastCount += 1;
             return true;
           } catch {
             return false;
@@ -203,12 +208,15 @@
           if (msg.t === "pong") {
             entry.rttMs = Math.max(0, Math.round(performance.now() - msg.ts));
             this.handlers.onRttUpdate?.(entry.slotId, entry.rttMs);
-            this.broadcastReliable({ t: "rtts", map: this.getRttMap() });
+            const rttMap = {};
+            this.peers.forEach((p) => { if (p.slotId) rttMap[p.slotId] = p.rttMs || 0; });
+            this.broadcastReliable({ t: "rtts", map: rttMap });
             return;
           }
 
           if (!entry.ready) return;
           if (msg.t === "in") {
+            this.rxFastCount += 1;
             this.handlers.onGuestFast?.(entry, msg);
             return;
           }
@@ -300,6 +308,7 @@
           }
           if (!entry.ready) return;
           if (msg.t === "s") {
+            this.rxFastCount += 1;
             this.handlers.onHostFast?.(msg);
             return;
           }
