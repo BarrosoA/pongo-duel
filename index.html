@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pong'o Duel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud" id="hudHeader" aria-label="Match HUD">
+      <div class="hud-side hud-left" id="hudLeft"></div>
+      <div class="hud-rally-slot">
+        <div class="rally-badge" id="rallyBadge" hidden>
+          <span class="rally-label">RALLY</span>
+          <span class="rally-count" id="rallyCount">0</span>
+        </div>
+      </div>
+      <div class="hud-side hud-right" id="hudRight"></div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="arena-frame">
+        <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+        <div class="overlay" id="titleOverlay">
+          <div class="overlay-card overlay-wide">
+            <div class="lobby-brand">
+              <div class="seal-mark" aria-hidden="true">剣</div>
+              <h1 class="game-title">Pong'o Duel</h1>
+            </div>
+
+            <div class="main-menu" id="mainMenu">
+              <p class="menu-sub">Samurai deflection arena · 2–4 players</p>
+              <div class="menu-actions">
+                <button type="button" class="primary-btn menu-btn" id="localPlayBtn">LOCAL PLAY</button>
+                <button type="button" class="net-btn is-host menu-btn" id="hostBtn">CREATE ROOM</button>
+                <div class="menu-join-row" id="menuJoinRow">
+                  <input type="text" class="net-code-input" id="joinCodeInput" maxlength="4" placeholder="CODE" aria-label="Room code" />
+                  <button type="button" class="net-btn menu-join-btn" id="joinBtn">JOIN</button>
+                </div>
+              </div>
+              <span class="net-status" id="menuNetStatus"></span>
+            </div>
+
+            <div class="lobby-content" id="lobbyContent" hidden>
+              <div class="net-bar" id="netBar">
+                <button type="button" class="net-btn is-mini" id="backToMenuBtn">‹ MENU</button>
+                <div class="net-active" id="netActive" hidden>
+                  <span class="net-room-pill" id="netRoomPill">ROOM: ----</span>
+                  <button type="button" class="net-btn is-mini" id="copyCodeBtn">COPY LINK</button>
+                  <button type="button" class="net-btn is-mini is-leave" id="leaveRoomBtn">LEAVE</button>
+                </div>
+                <span class="net-status" id="netStatus">Offline</span>
+              </div>
+
+              <div class="lobby-tabs" role="tablist" aria-label="Lobby sections">
+                <button type="button" class="tab-btn is-active" data-tab-btn="players" role="tab" aria-selected="true">Lobby</button>
+                <button type="button" class="tab-btn" data-tab-btn="rules" role="tab" aria-selected="false">Rules</button>
+              </div>
+
+              <div class="lobby-panel" data-tab-panel="players">
+                <div class="lobby-grid" id="titleLobby"></div>
+                <div class="arena-strip">
+                  <div class="map-picker is-inline" id="titleMapPicker" role="radiogroup" aria-label="Select Arena Map"></div>
+                </div>
+              </div>
+
+              <div class="lobby-panel" data-tab-panel="rules" hidden>
+                <div class="rules-grid">
+                  <div class="rule-row">
+                    <span class="rule-lbl">AI Difficulty</span>
+                    <div class="difficulty-row" role="radiogroup" aria-label="AI Difficulty">
+                      <button type="button" class="diff-btn" data-diff="easy">Easy</button>
+                      <button type="button" class="diff-btn is-active" data-diff="normal">Normal</button>
+                      <button type="button" class="diff-btn" data-diff="hard">Hard</button>
+                    </div>
+                  </div>
+                  <div class="rule-row">
+                    <span class="rule-lbl">Starting Lives</span>
+                    <div class="lives-stepper" role="group" aria-label="Starting Lives">
+                      <button type="button" class="lives-btn" data-lives-step="-1" aria-label="Decrease lives">−</button>
+                      <span class="lives-label"><strong data-lives-val>3</strong></span>
+                      <button type="button" class="lives-btn" data-lives-step="1" aria-label="Increase lives">+</button>
+                    </div>
+                  </div>
+                  <div class="rule-row">
+                    <span class="rule-lbl">Match Mode</span>
+                    <div class="rule-actions">
+                      <button type="button" class="toggle-btn" data-teams-toggle aria-pressed="false">Mode: FFA</button>
+                      <button type="button" class="toggle-btn" data-practice-toggle aria-pressed="false">Practice</button>
+                    </div>
+                  </div>
+                  <div class="rule-row">
+                    <span class="rule-lbl">Power-Ups</span>
+                    <button type="button" class="toggle-btn is-active" data-powerups-toggle aria-pressed="true">Power-Ups: ON</button>
+                  </div>
+                  <div class="rule-row">
+                    <span class="rule-lbl">Obstacles</span>
+                    <button type="button" class="toggle-btn is-active" data-obstacles-toggle aria-pressed="true">Obstacles: ON</button>
+                  </div>
+                  <div class="rule-row">
+                    <span class="rule-lbl">Bullet Speed</span>
+                    <div class="difficulty-row" role="radiogroup" aria-label="Bullet Speed Multiplier">
+                      <button type="button" class="diff-btn" data-speed-mult="0.75">0.75x</button>
+                      <button type="button" class="diff-btn is-active" data-speed-mult="1">1.0x</button>
+                      <button type="button" class="diff-btn" data-speed-mult="1.25">1.25x</button>
+                      <button type="button" class="diff-btn" data-speed-mult="1.5">1.5x</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" class="primary-btn" id="startBtn">PLAY</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="pauseOverlay" hidden>
+          <div class="overlay-card overlay-compact">
+            <h2 class="overlay-heading">PAUSED</h2>
+            <div class="overlay-actions">
+              <button type="button" class="primary-btn" id="resumeBtn">RESUME</button>
+              <button type="button" class="secondary-btn" id="pauseRestartBtn">RESTART</button>
+              <button type="button" class="secondary-btn" id="pauseMenuBtn">LOBBY</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="endOverlay" hidden>
+          <div class="overlay-card overlay-wide">
+            <div class="winner-banner" id="winnerBanner">BLUE WINS</div>
+            <div class="stats-grid">
+              <div class="stat-box">
+                <span class="stat-val" id="statDeflects">0</span>
+                <span class="stat-lbl">Total Deflects</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-val" id="statRally">0</span>
+                <span class="stat-lbl">Longest Rally</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-val" id="statTime">0.0s</span>
+                <span class="stat-lbl">Duration</span>
+              </div>
+            </div>
+
+            <div class="lobby-tabs" role="tablist" aria-label="Rematch settings">
+              <button type="button" class="tab-btn is-active" data-tab-btn="players" role="tab" aria-selected="true">Lobby</button>
+              <button type="button" class="tab-btn" data-tab-btn="rules" role="tab" aria-selected="false">Rules</button>
+            </div>
+
+            <div class="lobby-panel" data-tab-panel="players">
+              <div class="lobby-grid" id="endLobby"></div>
+              <div class="arena-strip">
+                <div class="map-picker is-inline" id="endMapPicker" role="radiogroup" aria-label="Select Arena Map"></div>
+              </div>
+            </div>
+
+            <div class="lobby-panel" data-tab-panel="rules" hidden>
+              <div class="rules-grid">
+                <div class="rule-row">
+                  <span class="rule-lbl">AI Difficulty</span>
+                  <div class="difficulty-row" role="radiogroup" aria-label="AI Difficulty">
+                    <button type="button" class="diff-btn" data-diff="easy">Easy</button>
+                    <button type="button" class="diff-btn is-active" data-diff="normal">Normal</button>
+                    <button type="button" class="diff-btn" data-diff="hard">Hard</button>
+                  </div>
+                </div>
+                <div class="rule-row">
+                  <span class="rule-lbl">Starting Lives</span>
+                  <div class="lives-stepper" role="group" aria-label="Starting Lives">
+                    <button type="button" class="lives-btn" data-lives-step="-1" aria-label="Decrease lives">−</button>
+                    <span class="lives-label"><strong data-lives-val>3</strong></span>
+                    <button type="button" class="lives-btn" data-lives-step="1" aria-label="Increase lives">+</button>
+                  </div>
+                </div>
+                <div class="rule-row">
+                  <span class="rule-lbl">Match Mode</span>
+                  <div class="rule-actions">
+                    <button type="button" class="toggle-btn" data-teams-toggle aria-pressed="false">Mode: FFA</button>
+                    <button type="button" class="toggle-btn" data-practice-toggle aria-pressed="false">Practice</button>
+                  </div>
+                </div>
+                <div class="rule-row">
+                  <span class="rule-lbl">Power-Ups</span>
+                  <button type="button" class="toggle-btn is-active" data-powerups-toggle aria-pressed="true">Power-Ups: ON</button>
+                </div>
+                <div class="rule-row">
+                  <span class="rule-lbl">Obstacles</span>
+                  <button type="button" class="toggle-btn is-active" data-obstacles-toggle aria-pressed="true">Obstacles: ON</button>
+                </div>
+                <div class="rule-row">
+                  <span class="rule-lbl">Bullet Speed</span>
+                  <div class="difficulty-row" role="radiogroup" aria-label="Bullet Speed Multiplier">
+                    <button type="button" class="diff-btn" data-speed-mult="0.75">0.75x</button>
+                    <button type="button" class="diff-btn is-active" data-speed-mult="1">1.0x</button>
+                    <button type="button" class="diff-btn" data-speed-mult="1.25">1.25x</button>
+                    <button type="button" class="diff-btn" data-speed-mult="1.5">1.5x</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" class="primary-btn" id="playAgainBtn">PLAY AGAIN</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="utility-bar" aria-label="Audio and match controls">
+      <div class="hud-controls">
+        <button type="button" class="icon-btn" id="pauseBtn" title="Pause (Esc)" aria-label="Pause game">⏸</button>
+        <button type="button" class="icon-btn" id="muteBtn" title="Toggle sound (M)" aria-label="Toggle sound">♪</button>
+        <label class="vol-wrap" title="SFX / Master volume">
+          <span class="vol-tag">SFX</span>
+          <input type="range" class="vol-slider" id="volumeSlider" min="0" max="100" value="55" aria-label="SFX volume" />
+        </label>
+        <label class="vol-wrap" title="Music volume">
+          <span class="vol-tag">BGM</span>
+          <input type="range" class="vol-slider" id="musicSlider" min="0" max="100" value="55" aria-label="Music volume" />
+        </label>
+      </div>
+    </footer>
+  </div>
+
+  <audio id="bgMusic" src="assets/music.mp3" loop preload="auto"></audio>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="net.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
