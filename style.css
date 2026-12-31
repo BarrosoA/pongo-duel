@@ -2015,6 +2015,38 @@ body {
   cursor: default;
 }
 
+.slot-role-line {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+}
+
+.slot-ping {
+  font-size: 8.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  color: #9e8e79;
+}
+
+.slot-ping.is-good {
+  color: #6fd1a0;
+}
+
+.slot-ping.is-mid {
+  color: #f2c864;
+}
+
+.slot-ping.is-bad {
+  color: #ff7a6e;
+}
+
+.slot-ping.is-host {
+  color: #8f9eb3;
+  letter-spacing: 0.08em;
+}
+
 .slot-role-flat {
   font-size: 10px;
   font-weight: 800;

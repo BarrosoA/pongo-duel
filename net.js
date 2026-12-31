@@ -203,6 +203,7 @@
           if (msg.t === "pong") {
             entry.rttMs = Math.max(0, Math.round(performance.now() - msg.ts));
             this.handlers.onRttUpdate?.(entry.slotId, entry.rttMs);
+            this.broadcastReliable({ t: "rtts", map: this.getRttMap() });
             return;
           }
 

@@ -4990,6 +4990,7 @@
   const slotUlts = {};
   const slotWins = {};
   const remoteSlots = new Set(); // slots owned by connected webrtc guests
+  const slotPings = {}; // slotId -> last measured rttMs
   const inputs = {};
   const keyMap = new Map(); // KeyboardEvent.code -> { id, action }
   let netClient = null;
@@ -5324,6 +5325,24 @@
     }
   }
 
+  function formatPingClass(ms) {
+    if (ms === null || ms === undefined || ms < 0) return "";
+    if (ms < 50) return "is-good";
+    if (ms < 100) return "is-mid";
+    return "is-bad";
+  }
+
+  function updateSlotPingEls(slotId) {
+    const ms = slotPings[slotId];
+    const text = typeof ms === "number" ? `${ms}ms` : "...";
+    const cls = formatPingClass(ms);
+    document.querySelectorAll(`[data-ping-slot="${slotId}"]`).forEach((el) => {
+      el.textContent = text;
+      el.classList.remove("is-good", "is-mid", "is-bad");
+      if (cls) el.classList.add(cls);
+    });
+  }
+
   let addingSlotId = null;
 
   function buildLobbyMarkup() {
@@ -5372,6 +5391,13 @@
         : "";
       const canEditName = !isOnline || isMe || (netClient.mode === "host" && !isNetPeer);
       const nameDisabled = canEditName ? "" : "disabled";
+      const showPing = isOnline && (isMe || isNetPeer) && slot.id !== "p1";
+      const pingMs = slotPings[slot.id];
+      const pingHtml = showPing
+        ? `<span class="slot-ping ${formatPingClass(pingMs)}" data-ping-slot="${slot.id}">${typeof pingMs === "number" ? `${pingMs}ms` : "..."}</span>`
+        : isOnline && slot.id === "p1"
+        ? '<span class="slot-ping is-host">HOST</span>'
+        : "";
       const chevL = '<svg viewBox="0 0 10 16" aria-hidden="true"><polyline points="7.5,2 2.5,8 7.5,14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       const chevR = '<svg viewBox="0 0 10 16" aria-hidden="true"><polyline points="2.5,2 7.5,8 2.5,14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       return `<div class="slot-card${isMe && isOnline ? " is-me" : ""}">
@@ -5386,7 +5412,10 @@
             <canvas class="slot-preview" width="136" height="96" data-preview-style="${style.id}" aria-hidden="true"></canvas>
             <button type="button" class="slot-arrow" data-style-slot="${slot.id}" data-style-dir="1" aria-label="Next style for ${slot.label}">${chevR}</button>
           </div>
-          <span class="slot-role-flat is-${role}${isMe ? " is-you" : ""}">${roleLabel}</span>
+          <div class="slot-role-line">
+            <span class="slot-role-flat is-${role}${isMe ? " is-you" : ""}">${roleLabel}</span>
+            ${pingHtml}
+          </div>
         </div>
         <input type="text" class="name-input" data-name-slot="${slot.id}" maxlength="8" value="${slotNames[slot.id] || ""}" placeholder="NAME" aria-label="${slot.label} name" ${nameDisabled} />
         <div class="slot-ult-row">
@@ -10030,6 +10059,7 @@
       },
       onGuestLeft: (slotId) => {
         remoteSlots.delete(slotId);
+        delete slotPings[slotId];
         slotRoles[slotId] = "ai";
         const f = state.fighterMap.get(slotId);
         if (f) f.isRemote = false;
@@ -10053,15 +10083,27 @@
         else if (msg.kind === "name") setSlotName(entry.slotId, msg.value, true);
       },
       onJoinedRoom: () => { guestSnapBuf = []; pendingNetEvents = []; renderLobby(); },
+      onRttUpdate: (slotId, rttMs) => {
+        if (!slotId) return;
+        slotPings[slotId] = rttMs;
+        updateSlotPingEls(slotId);
+      },
       onHostReliable: (msg) => {
         if (!msg) return;
         if (msg.t === "lobby") applyLobbyState(msg);
         else if (msg.t === "ev") pendingNetEvents.push(msg);
+        else if (msg.t === "rtts" && msg.map) {
+          Object.keys(msg.map).forEach((id) => {
+            slotPings[id] = msg.map[id];
+            updateSlotPingEls(id);
+          });
+        }
       },
       onHostFast: (msg) => { if (msg && msg.t === "s") applySnapshot(msg); },
       onDisconnected: () => {
         stopHostWorker();
         remoteSlots.clear();
+        Object.keys(slotPings).forEach((k) => delete slotPings[k]);
         guestSnapBuf = [];
         pendingNetEvents = [];
         setNetUI("Offline");
