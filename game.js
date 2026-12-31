@@ -4957,6 +4957,11 @@
     joinCodeInput: document.getElementById("joinCodeInput"),
     copyCodeBtn: document.getElementById("copyCodeBtn"),
     leaveRoomBtn: document.getElementById("leaveRoomBtn"),
+    controlsOverlay: document.getElementById("controlsOverlay"),
+    controlsGrid: document.getElementById("controlsGrid"),
+    controlsResetBtn: document.getElementById("controlsResetBtn"),
+    controlsDoneBtn: document.getElementById("controlsDoneBtn"),
+    openControlsButtons: Array.from(document.querySelectorAll("[data-open-controls]")),
     diffButtons: Array.from(document.querySelectorAll(".diff-btn[data-diff]")),
     speedMultButtons: Array.from(document.querySelectorAll("[data-speed-mult]")),
     simLagButtons: Array.from(document.querySelectorAll("[data-sim-lag]")),
@@ -5007,6 +5012,127 @@
   let guestMode = "title";
   const INTERP_DELAY = 0.036; // ~2.1 frames at 60Hz
 
+  // custom rebindable controls for local P1 and online guests (persisted locally)
+  const CONTROLS_STORAGE_KEY = "pongo_duel_controls_v1";
+  const DEFAULT_P1_BINDINGS = {
+    up: "ArrowUp",
+    down: "ArrowDown",
+    left: "ArrowLeft",
+    right: "ArrowRight",
+    slash: "KeyZ",
+    dash: "KeyX",
+    ult: "KeyC",
+  };
+  const CONTROL_LABELS = [
+    ["up", "Up"],
+    ["down", "Down"],
+    ["left", "Left"],
+    ["right", "Right"],
+    ["slash", "Slash"],
+    ["dash", "Dash"],
+    ["ult", "Ultimate"],
+  ];
+  let customBindings = { ...DEFAULT_P1_BINDINGS };
+  let listeningAction = null;
+
+  function loadCustomBindings() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      const raw = localStorage.getItem(CONTROLS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      Object.keys(DEFAULT_P1_BINDINGS).forEach((k) => {
+        if (typeof parsed[k] === "string" && parsed[k].length > 0) {
+          customBindings[k] = parsed[k];
+        }
+      });
+    } catch {}
+  }
+
+  function saveCustomBindings() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(CONTROLS_STORAGE_KEY, JSON.stringify(customBindings));
+    } catch {}
+  }
+
+  function formatKeyCode(code) {
+    if (!code) return "-";
+    if (code.startsWith("Key")) return code.slice(3);
+    if (code.startsWith("Digit")) return code.slice(5);
+    if (code === "ArrowUp") return "↑";
+    if (code === "ArrowDown") return "↓";
+    if (code === "ArrowLeft") return "←";
+    if (code === "ArrowRight") return "→";
+    if (code === "Space") return "Space";
+    if (code.startsWith("Shift")) return "Shift";
+    if (code.startsWith("Control")) return "Ctrl";
+    if (code.startsWith("Alt")) return "Alt";
+    if (code.startsWith("Numpad")) return "Num" + code.slice(6);
+    return code;
+  }
+
+  function rebuildKeyMap() {
+    keyMap.clear();
+    const p1Def = SLOT_DEFS.find((s) => s.id === "p1");
+    if (p1Def) {
+      p1Def.bindings = {
+        up: [customBindings.up],
+        down: [customBindings.down],
+        left: [customBindings.left],
+        right: [customBindings.right],
+        slash: [customBindings.slash],
+        dash: [customBindings.dash],
+        ult: [customBindings.ult],
+      };
+      p1Def.slashKey = formatKeyCode(customBindings.slash);
+      p1Def.dashKey = formatKeyCode(customBindings.dash);
+      p1Def.ultKey = formatKeyCode(customBindings.ult);
+      p1Def.keyLabel = `${formatKeyCode(customBindings.up)}${formatKeyCode(customBindings.left)}${formatKeyCode(customBindings.down)}${formatKeyCode(customBindings.right)} · ${p1Def.slashKey} / ${p1Def.dashKey} / ${p1Def.ultKey}`;
+    }
+    SLOT_DEFS.forEach((slot) => {
+      Object.keys(slot.bindings).forEach((action) => {
+        slot.bindings[action].forEach((code) => {
+          keyMap.set(code, { id: slot.id, action });
+        });
+      });
+    });
+  }
+
+  function renderControlsModal() {
+    if (!ui.controlsGrid) return;
+    ui.controlsGrid.innerHTML = CONTROL_LABELS.map(([action, label]) => {
+      const listening = listeningAction === action;
+      const text = listening ? "Press key..." : formatKeyCode(customBindings[action]);
+      return `<div class="rule-row">
+        <span class="rule-lbl">${label}</span>
+        <button type="button" class="toggle-btn keybind-btn${listening ? " is-active" : ""}" data-bind-action="${action}">${text}</button>
+      </div>`;
+    }).join("");
+    const btns = ui.controlsGrid.querySelectorAll ? ui.controlsGrid.querySelectorAll("[data-bind-action]") : [];
+    btns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sound.unlock();
+        listeningAction = listeningAction === btn.dataset.bindAction ? null : btn.dataset.bindAction;
+        renderControlsModal();
+      });
+    });
+  }
+
+  function openControlsModal() {
+    listeningAction = null;
+    if (ui.controlsOverlay) ui.controlsOverlay.hidden = false;
+    renderControlsModal();
+  }
+
+  function closeControlsModal() {
+    listeningAction = null;
+    if (ui.controlsOverlay) ui.controlsOverlay.hidden = true;
+  }
+
+  loadCustomBindings();
+
   SLOT_DEFS.forEach((slot) => {
     slotRoles[slot.id] = slot.defaultRole;
     slotStyles[slot.id] = slot.defaultStyle;
@@ -5023,12 +5149,8 @@
       dashBuffer: 0,
       ultBuffer: 0,
     };
-    Object.keys(slot.bindings).forEach((action) => {
-      slot.bindings[action].forEach((code) => {
-        keyMap.set(code, { id: slot.id, action });
-      });
-    });
   });
+  rebuildKeyMap();
 
   let hudRefs = new Map();
   let lastActiveRally = -1;
@@ -9515,15 +9637,37 @@
 
     sound.unlock();
 
+    // capture key while remapping controls in the controls modal
+    if (listeningAction) {
+      e.preventDefault();
+      if (code === "Escape") {
+        listeningAction = null;
+        renderControlsModal();
+        return;
+      }
+      const prevKey = customBindings[listeningAction];
+      Object.keys(customBindings).forEach((k) => {
+        if (k !== listeningAction && customBindings[k] === code) {
+          customBindings[k] = prevKey;
+        }
+      });
+      customBindings[listeningAction] = code;
+      listeningAction = null;
+      rebuildKeyMap();
+      saveCustomBindings();
+      renderControlsModal();
+      return;
+    }
+
     const mapped = keyMap.get(code);
     if (netClient && netClient.mode === "guest") {
       let movedChanged = false;
-      if ((code === "ArrowUp" || code === "KeyW" || code === "KeyI") && !guestInputState.u) { guestInputState.u = 1; movedChanged = true; }
-      else if ((code === "ArrowDown" || code === "KeyS" || code === "KeyK") && !guestInputState.d) { guestInputState.d = 1; movedChanged = true; }
-      else if ((code === "ArrowLeft" || code === "KeyA" || code === "KeyJ") && !guestInputState.l) { guestInputState.l = 1; movedChanged = true; }
-      else if ((code === "ArrowRight" || code === "KeyD" || code === "KeyL") && !guestInputState.r) { guestInputState.r = 1; movedChanged = true; }
+      if ((code === customBindings.up || code === "ArrowUp" || code === "KeyW" || code === "KeyI") && !guestInputState.u) { guestInputState.u = 1; movedChanged = true; }
+      else if ((code === customBindings.down || code === "ArrowDown" || code === "KeyS" || code === "KeyK") && !guestInputState.d) { guestInputState.d = 1; movedChanged = true; }
+      else if ((code === customBindings.left || code === "ArrowLeft" || code === "KeyA" || code === "KeyJ") && !guestInputState.l) { guestInputState.l = 1; movedChanged = true; }
+      else if ((code === customBindings.right || code === "ArrowRight" || code === "KeyD" || code === "KeyL") && !guestInputState.r) { guestInputState.r = 1; movedChanged = true; }
       else if (!e.repeat && state.mode === "playing") {
-        if (code === "KeyZ" || code === "KeyF") {
+        if (code === customBindings.slash || code === "KeyZ" || code === "KeyF") {
           const me = state.fighterMap.get(netClient.mySlotId);
           if (me && me.alive && me.slashCooldown <= 0) {
             const mx = guestInputState.r - guestInputState.l;
@@ -9534,9 +9678,9 @@
             sound.slash();
           }
           netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: 1, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
-        } else if (code === "KeyX" || code === "KeyG") {
+        } else if (code === customBindings.dash || code === "KeyX" || code === "KeyG") {
           netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: 1, ul: guestEdgeFlags.ul });
-        } else if (code === "KeyC" || code === "KeyH") {
+        } else if (code === customBindings.ult || code === "KeyC" || code === "KeyH") {
           netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: 1 });
         }
       }
@@ -9589,10 +9733,10 @@
   window.addEventListener("keyup", (e) => {
     if (netClient && netClient.mode === "guest") {
       let movedChanged = false;
-      if ((e.code === "ArrowUp" || e.code === "KeyW" || e.code === "KeyI") && guestInputState.u) { guestInputState.u = 0; movedChanged = true; }
-      else if ((e.code === "ArrowDown" || e.code === "KeyS" || e.code === "KeyK") && guestInputState.d) { guestInputState.d = 0; movedChanged = true; }
-      else if ((e.code === "ArrowLeft" || e.code === "KeyA" || e.code === "KeyJ") && guestInputState.l) { guestInputState.l = 0; movedChanged = true; }
-      else if ((e.code === "ArrowRight" || e.code === "KeyD" || e.code === "KeyL") && guestInputState.r) { guestInputState.r = 0; movedChanged = true; }
+      if ((e.code === customBindings.up || e.code === "ArrowUp" || e.code === "KeyW" || e.code === "KeyI") && guestInputState.u) { guestInputState.u = 0; movedChanged = true; }
+      else if ((e.code === customBindings.down || e.code === "ArrowDown" || e.code === "KeyS" || e.code === "KeyK") && guestInputState.d) { guestInputState.d = 0; movedChanged = true; }
+      else if ((e.code === customBindings.left || e.code === "ArrowLeft" || e.code === "KeyA" || e.code === "KeyJ") && guestInputState.l) { guestInputState.l = 0; movedChanged = true; }
+      else if ((e.code === customBindings.right || e.code === "ArrowRight" || e.code === "KeyD" || e.code === "KeyL") && guestInputState.r) { guestInputState.r = 0; movedChanged = true; }
       if (movedChanged && state.mode === "playing") {
         netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
       }
@@ -9705,6 +9849,22 @@
       sound.unlock();
       setObstaclesEnabled(!state.obstaclesEnabled);
     });
+  });
+
+  ui.openControlsButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sound.unlock();
+      openControlsModal();
+    });
+  });
+  if (ui.controlsDoneBtn) ui.controlsDoneBtn.addEventListener("click", closeControlsModal);
+  if (ui.controlsResetBtn) ui.controlsResetBtn.addEventListener("click", () => {
+    sound.unlock();
+    customBindings = { ...DEFAULT_P1_BINDINGS };
+    listeningAction = null;
+    rebuildKeyMap();
+    saveCustomBindings();
+    renderControlsModal();
   });
 
   ui.livesStepButtons.forEach((btn) => {

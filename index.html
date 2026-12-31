@@ -111,6 +111,10 @@
                       <button type="button" class="diff-btn" data-speed-mult="1.5">1.5x</button>
                     </div>
                   </div>
+                  <div class="rule-row">
+                    <span class="rule-lbl">Controls</span>
+                    <button type="button" class="toggle-btn" data-open-controls>Edit Keys</button>
+                  </div>
                 </div>
               </div>
 
@@ -202,10 +206,26 @@
                     <button type="button" class="diff-btn" data-speed-mult="1.5">1.5x</button>
                   </div>
                 </div>
+                <div class="rule-row">
+                  <span class="rule-lbl">Controls</span>
+                  <button type="button" class="toggle-btn" data-open-controls>Edit Keys</button>
+                </div>
               </div>
             </div>
 
             <button type="button" class="primary-btn" id="playAgainBtn">PLAY AGAIN</button>
+          </div>
+        </div>
+
+        <div class="overlay" id="controlsOverlay" hidden>
+          <div class="overlay-card controls-card">
+            <h2 class="overlay-heading">CONTROLS</h2>
+            <p class="controls-sub">Click a key, then press any key (Esc cancels)</p>
+            <div class="controls-grid" id="controlsGrid"></div>
+            <div class="controls-actions">
+              <button type="button" class="secondary-btn" id="controlsResetBtn">RESET</button>
+              <button type="button" class="primary-btn" id="controlsDoneBtn">DONE</button>
+            </div>
           </div>
         </div>
       </div>
