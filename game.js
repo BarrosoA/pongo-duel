@@ -5037,6 +5037,7 @@
   let listeningAction = null;
   let listenStartedAt = 0;
   let suppressBindClick = false;
+  let suppressNextContextMenu = false;
 
   function loadCustomBindings() {
     try {
@@ -9868,6 +9869,7 @@
       e.preventDefault();
       e.stopPropagation();
       suppressBindClick = true;
+      if (e.button === 2) suppressNextContextMenu = true;
       assignControlBinding(`Mouse${e.button}`);
       return;
     }
@@ -9910,15 +9912,19 @@
     }
   }, true);
 
-  canvas.addEventListener("contextmenu", (e) => {
+  window.addEventListener("contextmenu", (e) => {
     const usesRight = Object.values(customBindings).includes("Mouse2");
-    if (usesRight || listeningAction) e.preventDefault();
-  });
-  if (ui.controlsOverlay) {
-    ui.controlsOverlay.addEventListener("contextmenu", (e) => {
-      if (listeningAction) e.preventDefault();
-    });
-  }
+    if (suppressNextContextMenu) {
+      suppressNextContextMenu = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (listeningAction || (usesRight && (state.mode === "playing" || e.target === canvas))) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 
   function handlePrimaryLobbyAction() {
     if (netClient && netClient.mode === "guest" && netClient.mySlotId) {
