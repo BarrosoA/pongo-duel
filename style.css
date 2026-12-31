@@ -1715,6 +1715,40 @@ body {
   box-shadow: 0 3px 10px rgba(181, 44, 36, 0.28);
 }
 
+.primary-btn:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: #a99a85;
+  box-shadow: none;
+  cursor: default;
+}
+
+.primary-btn.is-ready {
+  background: linear-gradient(180deg, #32a86f, #227e52);
+  box-shadow: 0 6px 18px rgba(42, 160, 104, 0.34);
+  color: #f4fff9;
+}
+
+.primary-btn.is-guest-wait {
+  background: rgba(217, 155, 38, 0.26);
+  box-shadow: none;
+  color: #ffe28a;
+}
+
+.primary-btn.is-guest-wait:hover {
+  background: rgba(217, 155, 38, 0.38);
+}
+
+.slot-ready-tag {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #8f7f6b;
+}
+
+.slot-ready-tag.is-ready {
+  color: #6fd1a0;
+}
+
 .secondary-btn {
   color: #dfd2bc;
   padding: 8px 20px;

@@ -1,6 +1,6 @@
 // modular webrtc networking layer for pong'o (peerjs signaling behind swappable interface)
 (function () {
-  const PROTOCOL_VERSION = 4;
+  const PROTOCOL_VERSION = 5;
   const ROOM_PREFIX = "pongo-v1-";
   const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const FAST_CHANNEL_ID = 3;

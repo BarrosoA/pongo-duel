@@ -4996,6 +4996,7 @@
   const slotWins = {};
   const remoteSlots = new Set(); // slots owned by connected webrtc guests
   const slotPings = {}; // slotId -> last measured rttMs
+  const slotReady = {}; // slotId -> guest ready-up boolean
   const inputs = {};
   const keyMap = new Map(); // KeyboardEvent.code -> { id, action }
   let netClient = null;
@@ -5476,6 +5477,57 @@
     }
   }
 
+  function getReadyStats() {
+    let total = 0;
+    let ready = 0;
+    remoteSlots.forEach((id) => {
+      total += 1;
+      if (slotReady[id]) ready += 1;
+    });
+    return { total, ready };
+  }
+
+  function areAllGuestsReady() {
+    if (!netClient || netClient.mode !== "host") return true;
+    const { total, ready } = getReadyStats();
+    return total === 0 || ready >= total;
+  }
+
+  function resetGuestReady() {
+    Object.keys(slotReady).forEach((id) => { slotReady[id] = false; });
+  }
+
+  function syncActionButtons() {
+    const mode = netClient ? netClient.mode : "offline";
+    const isHost = mode === "host";
+    const isGuest = mode === "guest";
+    const { total, ready } = getReadyStats();
+    const myReady = isGuest && netClient.mySlotId ? Boolean(slotReady[netClient.mySlotId]) : false;
+
+    [
+      [ui.startBtn, "PLAY"],
+      [ui.playAgainBtn, "PLAY AGAIN"],
+    ].forEach(([btn, defaultLabel]) => {
+      if (!btn) return;
+      if (isGuest) {
+        btn.disabled = false;
+        btn.textContent = myReady ? "READY ✓" : "READY";
+        btn.classList?.toggle("is-ready", myReady);
+        btn.classList?.toggle("is-guest-wait", !myReady);
+      } else if (isHost && total > 0 && ready < total) {
+        btn.disabled = true;
+        btn.textContent = `WAITING (${ready}/${total})`;
+        btn.classList?.toggle("is-ready", false);
+        btn.classList?.toggle("is-guest-wait", false);
+      } else {
+        btn.disabled = false;
+        btn.textContent = defaultLabel;
+        btn.classList?.toggle("is-ready", false);
+        btn.classList?.toggle("is-guest-wait", false);
+      }
+    });
+  }
+
   function formatPingClass(ms) {
     if (ms === null || ms === undefined || ms < 0) return "";
     if (ms < 50) return "is-good";
@@ -5544,8 +5596,9 @@
       const nameDisabled = canEditName ? "" : "disabled";
       const showPing = isOnline && (isMe || isNetPeer) && slot.id !== "p1";
       const pingMs = slotPings[slot.id];
+      const isSlotReady = Boolean(slotReady[slot.id]);
       const pingHtml = showPing
-        ? `<span class="slot-ping ${formatPingClass(pingMs)}" data-ping-slot="${slot.id}">${typeof pingMs === "number" ? `${pingMs}ms` : "..."}</span>`
+        ? `<span class="slot-ping ${formatPingClass(pingMs)}" data-ping-slot="${slot.id}">${typeof pingMs === "number" ? `${pingMs}ms` : "..."}</span><span class="slot-ready-tag${isSlotReady ? " is-ready" : ""}">${isSlotReady ? "READY" : "WAIT"}</span>`
         : isOnline && slot.id === "p1"
         ? '<span class="slot-ping is-host">HOST</span>'
         : "";
@@ -5659,6 +5712,7 @@
         });
       });
     });
+    syncActionButtons();
   }
 
   function buildHUD() {
@@ -5814,6 +5868,15 @@
 
   function startMatch() {
     if (netClient && netClient.mode === "guest") return;
+    if (
+      netClient &&
+      netClient.mode === "host" &&
+      state.mode !== "playing" &&
+      state.mode !== "paused" &&
+      !areAllGuestsReady()
+    ) {
+      return;
+    }
     sound.unlock();
     if (state.randomMap) {
       const pool = MAP_ORDER.length > 1 ? MAP_ORDER.filter((m) => m !== activeMap) : MAP_ORDER;
@@ -5849,6 +5912,7 @@
 
   function openLobby() {
     if (netClient && netClient.mode === "guest") return;
+    resetGuestReady();
     resetRound();
     renderLobby();
     setMode("title");
@@ -7093,7 +7157,10 @@
   }
 
   function showGameOver(winner, winnerTeam = null) {
+    resetGuestReady();
     setMode("gameover");
+    renderLobby();
+    if (netClient && netClient.mode === "host") broadcastLobbyState();
       if (state.teamsEnabled && winnerTeam) {
       ui.winnerBanner.textContent = `TEAM ${winnerTeam} WINS!`;
       if (ui.winnerBanner.style) {
@@ -9853,8 +9920,20 @@
     });
   }
 
-  ui.startBtn.addEventListener("click", startMatch);
-  ui.playAgainBtn.addEventListener("click", startMatch);
+  function handlePrimaryLobbyAction() {
+    if (netClient && netClient.mode === "guest" && netClient.mySlotId) {
+      sound.unlock();
+      const next = !slotReady[netClient.mySlotId];
+      slotReady[netClient.mySlotId] = next;
+      syncActionButtons();
+      netClient.sendToHostReliable({ t: "req", kind: "ready", slotId: netClient.mySlotId, value: next });
+      return;
+    }
+    startMatch();
+  }
+
+  ui.startBtn.addEventListener("click", handlePrimaryLobbyAction);
+  ui.playAgainBtn.addEventListener("click", handlePrimaryLobbyAction);
   ui.resumeBtn.addEventListener("click", togglePause);
   ui.pauseRestartBtn.addEventListener("click", startMatch);
   ui.pauseMenuBtn.addEventListener("click", openLobby);
@@ -10044,6 +10123,7 @@
       t: "lobby", map: activeMap, rm: state.randomMap, diff: state.difficulty, teams: state.teamsEnabled, practice: state.practiceEnabled,
       pu: state.powerUpsEnabled, ob: state.obstaclesEnabled, mh: state.maxHearts, bsm: state.bulletSpeedMult,
       roles: slotRoles, styles: slotStyles, names: slotNames, ults: slotUlts, teamsMap: slotTeams, wins: slotWins,
+      readyMap: slotReady,
       remote: [...remoteSlots], mode: state.mode,
     });
   }
@@ -10055,6 +10135,10 @@
     if (msg.ults) Object.assign(slotUlts, msg.ults);
     if (msg.teamsMap) Object.assign(slotTeams, msg.teamsMap);
     if (msg.wins) Object.assign(slotWins, msg.wins);
+    if (msg.readyMap) {
+      Object.keys(slotReady).forEach((k) => delete slotReady[k]);
+      Object.assign(slotReady, msg.readyMap);
+    }
     remoteSlots.clear();
     if (Array.isArray(msg.remote)) msg.remote.forEach((id) => remoteSlots.add(id));
     if (msg.map && msg.map !== activeMap) setMap(msg.map, Boolean(msg.rm));
@@ -10318,6 +10402,7 @@
         if (!freeSlot) return null;
         remoteSlots.add(freeSlot.id);
         slotRoles[freeSlot.id] = "human";
+        slotReady[freeSlot.id] = false;
         renderLobby();
         setTimeout(() => broadcastLobbyState(), 60);
         return freeSlot.id;
@@ -10325,6 +10410,7 @@
       onGuestLeft: (slotId) => {
         remoteSlots.delete(slotId);
         delete slotPings[slotId];
+        delete slotReady[slotId];
         slotRoles[slotId] = "ai";
         const f = state.fighterMap.get(slotId);
         if (f) f.isRemote = false;
@@ -10346,6 +10432,11 @@
         else if (msg.kind === "team") toggleSlotTeam(entry.slotId);
         else if (msg.kind === "ult") cycleSlotUlt(entry.slotId, msg.dir || 1);
         else if (msg.kind === "name") setSlotName(entry.slotId, msg.value, true);
+        else if (msg.kind === "ready") {
+          slotReady[entry.slotId] = Boolean(msg.value);
+          renderLobby();
+          broadcastLobbyState();
+        }
       },
       onJoinedRoom: () => { guestSnapBuf = []; pendingNetEvents = []; renderLobby(); },
       onRttUpdate: (slotId, rttMs) => {
@@ -10369,6 +10460,7 @@
         stopHostWorker();
         remoteSlots.clear();
         Object.keys(slotPings).forEach((k) => delete slotPings[k]);
+        Object.keys(slotReady).forEach((k) => delete slotReady[k]);
         guestSnapBuf = [];
         pendingNetEvents = [];
         setNetUI("Offline");
