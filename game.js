@@ -9518,10 +9518,10 @@
     const mapped = keyMap.get(code);
     if (netClient && netClient.mode === "guest") {
       let movedChanged = false;
-      if ((code === "ArrowUp" || code === "KeyW") && !guestInputState.u) { guestInputState.u = 1; movedChanged = true; }
-      else if ((code === "ArrowDown" || code === "KeyS") && !guestInputState.d) { guestInputState.d = 1; movedChanged = true; }
-      else if ((code === "ArrowLeft" || code === "KeyA") && !guestInputState.l) { guestInputState.l = 1; movedChanged = true; }
-      else if ((code === "ArrowRight" || code === "KeyD") && !guestInputState.r) { guestInputState.r = 1; movedChanged = true; }
+      if ((code === "ArrowUp" || code === "KeyW" || code === "KeyI") && !guestInputState.u) { guestInputState.u = 1; movedChanged = true; }
+      else if ((code === "ArrowDown" || code === "KeyS" || code === "KeyK") && !guestInputState.d) { guestInputState.d = 1; movedChanged = true; }
+      else if ((code === "ArrowLeft" || code === "KeyA" || code === "KeyJ") && !guestInputState.l) { guestInputState.l = 1; movedChanged = true; }
+      else if ((code === "ArrowRight" || code === "KeyD" || code === "KeyL") && !guestInputState.r) { guestInputState.r = 1; movedChanged = true; }
       else if (!e.repeat && state.mode === "playing") {
         if (code === "KeyZ" || code === "KeyF") {
           const me = state.fighterMap.get(netClient.mySlotId);
@@ -9544,8 +9544,11 @@
         netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
       }
     } else if (mapped) {
+      // let p1 use ijkl as an arrow-key alias when p3 isn't a local human
+      const isMoveAction = mapped.action === "up" || mapped.action === "down" || mapped.action === "left" || mapped.action === "right";
+      const targetId = mapped.id === "p3" && isMoveAction && slotRoles.p3 !== "human" ? "p1" : mapped.id;
       const applyKeyDown = () => {
-        const inp = inputs[mapped.id];
+        const inp = inputs[targetId];
         if (mapped.action === "up") inp.up = true;
         else if (mapped.action === "down") inp.down = true;
         else if (mapped.action === "left") inp.left = true;
@@ -9586,10 +9589,10 @@
   window.addEventListener("keyup", (e) => {
     if (netClient && netClient.mode === "guest") {
       let movedChanged = false;
-      if ((e.code === "ArrowUp" || e.code === "KeyW") && guestInputState.u) { guestInputState.u = 0; movedChanged = true; }
-      else if ((e.code === "ArrowDown" || e.code === "KeyS") && guestInputState.d) { guestInputState.d = 0; movedChanged = true; }
-      else if ((e.code === "ArrowLeft" || e.code === "KeyA") && guestInputState.l) { guestInputState.l = 0; movedChanged = true; }
-      else if ((e.code === "ArrowRight" || e.code === "KeyD") && guestInputState.r) { guestInputState.r = 0; movedChanged = true; }
+      if ((e.code === "ArrowUp" || e.code === "KeyW" || e.code === "KeyI") && guestInputState.u) { guestInputState.u = 0; movedChanged = true; }
+      else if ((e.code === "ArrowDown" || e.code === "KeyS" || e.code === "KeyK") && guestInputState.d) { guestInputState.d = 0; movedChanged = true; }
+      else if ((e.code === "ArrowLeft" || e.code === "KeyA" || e.code === "KeyJ") && guestInputState.l) { guestInputState.l = 0; movedChanged = true; }
+      else if ((e.code === "ArrowRight" || e.code === "KeyD" || e.code === "KeyL") && guestInputState.r) { guestInputState.r = 0; movedChanged = true; }
       if (movedChanged && state.mode === "playing") {
         netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
       }
@@ -9597,8 +9600,10 @@
     }
     const mapped = keyMap.get(e.code);
     if (!mapped) return;
+    const isMoveAction = mapped.action === "up" || mapped.action === "down" || mapped.action === "left" || mapped.action === "right";
+    const targetId = mapped.id === "p3" && isMoveAction && slotRoles.p3 !== "human" ? "p1" : mapped.id;
     const applyKeyUp = () => {
-      const inp = inputs[mapped.id];
+      const inp = inputs[targetId];
       if (mapped.action === "up") inp.up = false;
       else if (mapped.action === "down") inp.down = false;
       else if (mapped.action === "left") inp.left = false;
