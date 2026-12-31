@@ -2176,6 +2176,33 @@ body {
   padding: 8px 18px;
 }
 
+.overlay-card.overlay-wide {
+  position: relative;
+}
+
+.lobby-corner-btn {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #b8a890;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.lobby-corner-btn:hover {
+  color: #ffe08a;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 /* main menu entry view */
 .main-menu {
   width: 100%;
