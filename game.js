@@ -5034,6 +5034,8 @@
   ];
   let customBindings = { ...DEFAULT_P1_BINDINGS };
   let listeningAction = null;
+  let listenStartedAt = 0;
+  let suppressBindClick = false;
 
   function loadCustomBindings() {
     try {
@@ -5059,6 +5061,9 @@
 
   function formatKeyCode(code) {
     if (!code) return "-";
+    if (code === "Mouse0") return "L-Click";
+    if (code === "Mouse1") return "M-Click";
+    if (code === "Mouse2") return "R-Click";
     if (code.startsWith("Key")) return code.slice(3);
     if (code.startsWith("Digit")) return code.slice(5);
     if (code === "ArrowUp") return "↑";
@@ -5100,11 +5105,26 @@
     });
   }
 
+  function assignControlBinding(code) {
+    if (!listeningAction || !code) return;
+    const prevKey = customBindings[listeningAction];
+    Object.keys(customBindings).forEach((k) => {
+      if (k !== listeningAction && customBindings[k] === code) {
+        customBindings[k] = prevKey;
+      }
+    });
+    customBindings[listeningAction] = code;
+    listeningAction = null;
+    rebuildKeyMap();
+    saveCustomBindings();
+    renderControlsModal();
+  }
+
   function renderControlsModal() {
     if (!ui.controlsGrid) return;
     ui.controlsGrid.innerHTML = CONTROL_LABELS.map(([action, label]) => {
       const listening = listeningAction === action;
-      const text = listening ? "Press key..." : formatKeyCode(customBindings[action]);
+      const text = listening ? "Press key / click" : formatKeyCode(customBindings[action]);
       return `<div class="rule-row">
         <span class="rule-lbl">${label}</span>
         <button type="button" class="toggle-btn keybind-btn${listening ? " is-active" : ""}" data-bind-action="${action}">${text}</button>
@@ -5113,8 +5133,17 @@
     const btns = ui.controlsGrid.querySelectorAll ? ui.controlsGrid.querySelectorAll("[data-bind-action]") : [];
     btns.forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (suppressBindClick) {
+          suppressBindClick = false;
+          return;
+        }
         sound.unlock();
-        listeningAction = listeningAction === btn.dataset.bindAction ? null : btn.dataset.bindAction;
+        if (listeningAction === btn.dataset.bindAction) {
+          listeningAction = null;
+        } else {
+          listeningAction = btn.dataset.bindAction;
+          listenStartedAt = performance.now();
+        }
         renderControlsModal();
       });
     });
@@ -9645,17 +9674,7 @@
         renderControlsModal();
         return;
       }
-      const prevKey = customBindings[listeningAction];
-      Object.keys(customBindings).forEach((k) => {
-        if (k !== listeningAction && customBindings[k] === code) {
-          customBindings[k] = prevKey;
-        }
-      });
-      customBindings[listeningAction] = code;
-      listeningAction = null;
-      rebuildKeyMap();
-      saveCustomBindings();
-      renderControlsModal();
+      assignControlBinding(code);
       return;
     }
 
@@ -9764,6 +9783,68 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearKeys();
   });
+
+  // capture mouse buttons (left/middle/right) for control binding and gameplay
+  window.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    if (listeningAction) {
+      if (performance.now() - listenStartedAt < 120) return;
+      if (e.target && e.target.closest && e.target.closest("#controlsResetBtn, #controlsDoneBtn")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      suppressBindClick = true;
+      setTimeout(() => { suppressBindClick = false; }, 160);
+      assignControlBinding(`Mouse${e.button}`);
+      return;
+    }
+    if (state.mode !== "playing") return;
+    if (e.target !== canvas) return;
+    sound.unlock();
+    const code = `Mouse${e.button}`;
+    if (netClient && netClient.mode === "guest") {
+      if (code === customBindings.slash) {
+        const me = state.fighterMap.get(netClient.mySlotId);
+        if (me && me.alive && me.slashCooldown <= 0) {
+          const mx = guestInputState.r - guestInputState.l;
+          const my = guestInputState.d - guestInputState.u;
+          guestLocalSlash.angle = (mx || my) ? Math.atan2(my, mx) : me.facing;
+          guestLocalSlash.timer = SLASH_DURATION;
+          guestLocalSlash.dir = -guestLocalSlash.dir;
+          sound.slash();
+        }
+        netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: 1, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
+      } else if (code === customBindings.dash) {
+        netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: 1, ul: guestEdgeFlags.ul });
+      } else if (code === customBindings.ult) {
+        netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: 1 });
+      }
+      return;
+    }
+    const mapped = keyMap.get(code);
+    if (!mapped) return;
+    const applyMouse = () => {
+      const inp = inputs[mapped.id];
+      if (!inp) return;
+      if (mapped.action === "slash") inp.slashBuffer = INPUT_BUFFER_TIME;
+      else if (mapped.action === "dash") inp.dashBuffer = INPUT_BUFFER_TIME;
+      else if (mapped.action === "ult") inp.ultBuffer = INPUT_BUFFER_TIME;
+    };
+    if (state.simLagMs > 0 && mapped.id === "p1" && (!netClient || netClient.mode === "offline")) {
+      setTimeout(applyMouse, state.simLagMs);
+    } else {
+      applyMouse();
+    }
+  }, true);
+
+  canvas.addEventListener("contextmenu", (e) => {
+    const usesRight = Object.values(customBindings).includes("Mouse2");
+    if (usesRight || listeningAction) e.preventDefault();
+  });
+  if (ui.controlsOverlay) {
+    ui.controlsOverlay.addEventListener("contextmenu", (e) => {
+      if (listeningAction) e.preventDefault();
+    });
+  }
 
   ui.startBtn.addEventListener("click", startMatch);
   ui.playAgainBtn.addEventListener("click", startMatch);
