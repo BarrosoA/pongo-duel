@@ -1,9 +1,9 @@
 // modular webrtc networking layer for pong'o (peerjs signaling behind swappable interface)
 (function () {
-  const PROTOCOL_VERSION = 1;
+  const PROTOCOL_VERSION = 2;
   const ROOM_PREFIX = "pongo-v1-";
   const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const FAST_CHANNEL_ID = 1;
+  const FAST_CHANNEL_ID = 3;
   const ICE_SERVERS = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
@@ -208,6 +208,10 @@
           }
 
           if (!entry.ready) return;
+          if (msg.t === "in") {
+            this.handlers.onGuestFast?.(entry, msg);
+            return;
+          }
           this.handlers.onGuestReliable?.(entry, msg);
         });
 
@@ -295,6 +299,10 @@
             return;
           }
           if (!entry.ready) return;
+          if (msg.t === "s") {
+            this.handlers.onHostFast?.(msg);
+            return;
+          }
           this.handlers.onHostReliable?.(msg);
         });
 

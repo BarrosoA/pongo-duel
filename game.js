@@ -9517,10 +9517,11 @@
 
     const mapped = keyMap.get(code);
     if (netClient && netClient.mode === "guest") {
-      if (code === "ArrowUp" || code === "KeyW") guestInputState.u = 1;
-      else if (code === "ArrowDown" || code === "KeyS") guestInputState.d = 1;
-      else if (code === "ArrowLeft" || code === "KeyA") guestInputState.l = 1;
-      else if (code === "ArrowRight" || code === "KeyD") guestInputState.r = 1;
+      let movedChanged = false;
+      if ((code === "ArrowUp" || code === "KeyW") && !guestInputState.u) { guestInputState.u = 1; movedChanged = true; }
+      else if ((code === "ArrowDown" || code === "KeyS") && !guestInputState.d) { guestInputState.d = 1; movedChanged = true; }
+      else if ((code === "ArrowLeft" || code === "KeyA") && !guestInputState.l) { guestInputState.l = 1; movedChanged = true; }
+      else if ((code === "ArrowRight" || code === "KeyD") && !guestInputState.r) { guestInputState.r = 1; movedChanged = true; }
       else if (!e.repeat && state.mode === "playing") {
         if (code === "KeyZ" || code === "KeyF") {
           const me = state.fighterMap.get(netClient.mySlotId);
@@ -9538,6 +9539,9 @@
         } else if (code === "KeyC" || code === "KeyH") {
           netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: 1 });
         }
+      }
+      if (movedChanged && state.mode === "playing") {
+        netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
       }
     } else if (mapped) {
       const applyKeyDown = () => {
@@ -9581,10 +9585,14 @@
 
   window.addEventListener("keyup", (e) => {
     if (netClient && netClient.mode === "guest") {
-      if (e.code === "ArrowUp" || e.code === "KeyW") guestInputState.u = 0;
-      else if (e.code === "ArrowDown" || e.code === "KeyS") guestInputState.d = 0;
-      else if (e.code === "ArrowLeft" || e.code === "KeyA") guestInputState.l = 0;
-      else if (e.code === "ArrowRight" || e.code === "KeyD") guestInputState.r = 0;
+      let movedChanged = false;
+      if ((e.code === "ArrowUp" || e.code === "KeyW") && guestInputState.u) { guestInputState.u = 0; movedChanged = true; }
+      else if ((e.code === "ArrowDown" || e.code === "KeyS") && guestInputState.d) { guestInputState.d = 0; movedChanged = true; }
+      else if ((e.code === "ArrowLeft" || e.code === "KeyA") && guestInputState.l) { guestInputState.l = 0; movedChanged = true; }
+      else if ((e.code === "ArrowRight" || e.code === "KeyD") && guestInputState.r) { guestInputState.r = 0; movedChanged = true; }
+      if (movedChanged && state.mode === "playing") {
+        netClient.sendToHostFast({ t: "in", seq: guestInputSeq++, ...guestInputState, s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul });
+      }
       return;
     }
     const mapped = keyMap.get(e.code);
@@ -9978,7 +9986,7 @@
   // inline blob web worker so backgrounded host tab never freezes match for guests
   function startHostWorker() {
     if (hostWorker || typeof Worker === "undefined" || typeof Blob === "undefined") return;
-    const src = "let id=null;onmessage=e=>{if(e.data==='start'&&!id){id=setInterval(()=>postMessage(1),16.6667)}else if(e.data==='stop'&&id){clearInterval(id);id=null}};";
+    const src = "let id=null;onmessage=e=>{if(e.data==='start'&&!id){id=setInterval(()=>postMessage(1),8)}else if(e.data==='stop'&&id){clearInterval(id);id=null}};";
     try {
       const url = URL.createObjectURL(new Blob([src], { type: "application/javascript" }));
       hostWorker = new Worker(url);
@@ -9998,7 +10006,7 @@
         if (steps >= MAX_SUBSTEPS) accumulator = 0;
         netSnapAccum += dt;
         if (netSnapAccum >= 1 / 60) {
-          netSnapAccum = 0;
+          netSnapAccum %= 1 / 60;
           broadcastSnapshot();
         }
       };
@@ -10200,7 +10208,7 @@
     if (netClient && netClient.mode === "guest") {
       guestInputAccum += clampedDt;
       if (guestInputAccum >= 1 / 60) {
-        guestInputAccum = 0;
+        guestInputAccum %= 1 / 60;
         netClient.sendToHostFast({
           t: "in", seq: guestInputSeq++, ...guestInputState,
           s: guestEdgeFlags.s, da: guestEdgeFlags.da, ul: guestEdgeFlags.ul,
@@ -10226,7 +10234,7 @@
       if (netClient && netClient.mode === "host") {
         netSnapAccum += clampedDt;
         if (netSnapAccum >= 1 / 60) {
-          netSnapAccum = 0;
+          netSnapAccum %= 1 / 60;
           broadcastSnapshot();
         }
       }
